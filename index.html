@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>DANMAKU -SIMPLE P1-</title>
+    <style>
+        body { margin: 0; background: #222; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: 'Zen Old Mincho', serif; color: #fff; }
+        #container { display: flex; border: 4px solid #555; background: #000; }
+        canvas { display: block; background: #000; border-right: 4px solid #333; }
+        #ui { width: 220px; padding: 30px; background: #1a1a2e; }
+        .label { color: #888; font-size: 14px; margin-top: 20px; }
+        .value { font-size: 32px; font-weight: 900; }
+    </style>
+</head>
+<body>
+
+    <div id="container">
+        <canvas id="canvas" width="450" height="600"></canvas>
+        <div id="ui">
+            <div class="label">SCORE</div>
+            <div id="score" class="value">00000000</div>
+            <div class="label">TIME</div>
+            <div id="time" class="value">60</div>
+            <div class="label">PHASE</div>
+            <div id="phase" class="value">1</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("canvas");
+        const ctx = canvas.getContext("2d");
+        const scoreEl = document.getElementById("score");
+        const timeEl = document.getElementById("time");
+        const phaseEl = document.getElementById("phase");
+
+        const bossImg = new Image();
+        bossImg.src = 'ダウンロード.png'; 
+
+        let player = { x: 225, y: 500, speed: 5, dead: false, deathTimer: 0 };
+        let bullets = [], shots = [], particles = [], keys = {}, frame = 0, gameState = 'title', phase = 1, breakTimer = 0;
+        let score = 0, lastScore = 0, time = 60;
+        let boss = { x: 225, y: 150, hp: 200, maxHp: 200, hitFlash: 0, moveCounter: 0 };
+
+        function createExplosion(x, y) {
+            for (let i = 0; i < 30; i++) {
+                let angle = Math.random() * Math.PI * 2;
+                let speed = Math.random() * 6 + 2;
+                particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 40 });
+            }
+        }
+
+        function resetGame() {
+            player = { x: 225, y: 500, speed: 5, dead: false, deathTimer: 0 };
+            bullets = []; shots = []; particles = []; frame = 0; phase = 1; breakTimer = 0; 
+            score = 0; time = 60;
+            boss = { x: 225, y: 150, hp: 200, maxHp: 200, hitFlash: 0, moveCounter: 0 };
+            gameState = 'playing';
+            scoreEl.innerText = "00000000"; timeEl.innerText = "60"; phaseEl.innerText = "1";
+        }
+
+        window.addEventListener("keydown", (e) => {
+            keys[e.key === " " ? " " : e.key.toLowerCase()] = true;
+            if (e.key === "Enter") {
+                if (gameState === 'title' || gameState === 'result' || gameState === 'clear') resetGame();
+            }
+        });
+        window.addEventListener("keyup", (e) => keys[e.key === " " ? " " : e.key.toLowerCase()] = false);
+
+        function update() {
+            particles.forEach((p, i) => { p.x += p.vx; p.y += p.vy; p.life--; if(p.life <= 0) particles.splice(i, 1); });
+
+            if (gameState === 'playing') {
+                if (keys['y'] && keys['u']) boss.hp = 0;
+
+                if (player.dead) {
+                    player.deathTimer--;
+                    if (player.deathTimer <= 0) {
+                        lastScore = score;
+                        gameState = 'result';
+                    }
+                } else {
+                    if (breakTimer > 0) { 
+                        breakTimer--; 
+                        boss.x += (225 - boss.x) * 0.05; boss.y += (150 - boss.y) * 0.05;
+                        if (breakTimer === 0) { bullets = []; phase = 2; boss.hp = 300; boss.maxHp = 300; phaseEl.innerText = phase; }
+                    } else {
+                        if (frame % 60 === 0 && time > 0) { time--; timeEl.innerText = time; }
+                        
+                        let speedFactor = 1.2 + Math.sin(frame * 0.02) * 0.8;
+                        boss.moveCounter += 0.015 * speedFactor;
+                        let noise = Math.sin(boss.moveCounter * 0.7) * Math.sin(boss.moveCounter * 3.1) * 50;
+                        boss.x = 225 + Math.sin(boss.moveCounter) * 100 + noise;
+
+                        if (keys['w'] && player.y > 0) player.y -= player.speed;
+                        if (keys['s'] && player.y < 600) player.y += player.speed;
+                        if (keys['a'] && player.x > 0) player.x -= player.speed;
+                        if (keys['d'] && player.x < 450) player.x += player.speed;
+                        if (keys[' '] && frame % 4 === 0) shots.push({ x: player.x, y: player.y - 10 });
+                        
+                        shots.forEach((s, i) => { 
+                            s.y -= 12; 
+                            if (Math.hypot(s.x - boss.x, s.y - boss.y) < 20) { 
+                                boss.hp -= 1; boss.hitFlash = 5; score += 100; scoreEl.innerText = score.toString().padStart(8, '0');
+                                shots.splice(i, 1);
+                            }
+                            if (s.y < 0) shots.splice(i, 1); 
+                        });
+
+                        bullets.forEach((b, i) => { 
+                            b.x += b.vx; b.y += b.vy; 
+                            if (Math.hypot(b.x - player.x, b.y - player.y) < 3) {
+                                createExplosion(player.x, player.y);
+                                player.dead = true;
+                                player.deathTimer = 120;
+                            }
+                            if (b.x < -100 || b.x > 550 || b.y < -100 || b.y > 700) bullets.splice(i, 1); 
+                        });
+
+                        if (boss.hp <= 0 && phase === 1) breakTimer = 120;
+                        else if (boss.hp <= 0 && phase === 2) gameState = 'clear'; 
+                        
+                        if (phase === 1) {
+                            if (frame % 30 === 0) {
+                                for(let i=0; i<16; i++) {
+                                    let a = (Math.PI * 2 / 16) * i;
+                                    bullets.push({ x: boss.x, y: boss.y, vx: Math.cos(a) * 2, vy: Math.sin(a) * 2 });
+                                }
+                            }
+                        } else if (frame % 4 === 0) {
+                            let angle = Math.atan2(player.y - boss.y, player.x - boss.x);
+                            let wave = Math.sin(frame * 0.2) * 0.5;
+                            let speed = 4;
+                            bullets.push({ x: boss.x, y: boss.y, vx: Math.cos(angle + wave) * speed, vy: Math.sin(angle + wave) * speed });
+                        }
+                        frame++;
+                    }
+                }
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 450, 600);
+            
+            if (gameState === 'playing' || gameState === 'result' || gameState === 'clear') {
+                if (phase === 2) ctx.fillStyle = "#f00"; else ctx.fillStyle = "#0f0";
+                ctx.fillRect(50, 20, (boss.hp / boss.maxHp) * 350, 10);
+                if (bossImg.complete && bossImg.width > 0) ctx.drawImage(bossImg, boss.x - 40, boss.y - 40, 80, 80);
+                else ctx.fillRect(boss.x - 15, boss.y - 15, 30, 30);
+                shots.forEach(s => { ctx.fillStyle = "#cc55ff"; ctx.fillRect(s.x-2, s.y, 4, 15); });
+                bullets.forEach(b => { ctx.fillStyle = "#ff5555"; ctx.beginPath(); ctx.arc(b.x, b.y, 3, 0, Math.PI*2); ctx.fill(); });
+                
+                particles.forEach(p => { ctx.fillStyle = "#ffaa00"; ctx.fillRect(p.x, p.y, 3, 3); });
+                
+                if (!player.dead) {
+                    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(player.x, player.y, 6, 0, Math.PI*2); ctx.fill();
+                }
+            }
+
+            if (gameState !== 'playing') {
+                ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(0, 0, 450, 600);
+                ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+                ctx.font = "40px 'Zen Old Mincho'";
+                
+                let title = gameState === 'result' ? "敗 北" : (gameState === 'clear' ? "祝！全ステージクリア" : "弾 幕 演 舞");
+                ctx.fillText(title, 225, 250);
+                
+                ctx.font = "20px sans-serif";
+                if (gameState === 'title') {
+                    ctx.fillStyle = "#aaa";
+                    ctx.fillText("[Move] W・A・S・D", 225, 320);
+                    ctx.fillText("[Shot] SPACE", 225, 350);
+                    ctx.fillStyle = "#fff";
+                    ctx.fillText("Press Enter to Start", 225, 420);
+                } else {
+                    ctx.fillText("SCORE: " + (gameState === 'result' ? lastScore : score), 225, 320);
+                    ctx.fillText("Press Enter to Title", 225, 370);
+                }
+            }
+            update(); 
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
