@@ -38,7 +38,7 @@
 
         let player = { x: 225, y: 500, speed: 5, dead: false, deathTimer: 0 };
         let bullets = [], shots = [], particles = [], keys = {}, frame = 0, gameState = 'title', phase = 1, breakTimer = 0;
-        let score = 0, lastScore = 0, time = 0; // timeを0からスタート
+        let score = 0, lastScore = 0, time = 0; 
         let boss = { x: 225, y: 150, hp: 200, maxHp: 200, hitFlash: 0, moveCounter: 0 };
 
         function createExplosion(x, y) {
@@ -52,7 +52,7 @@
         function resetGame() {
             player = { x: 225, y: 500, speed: 5, dead: false, deathTimer: 0 };
             bullets = []; shots = []; particles = []; frame = 0; phase = 1; breakTimer = 0; 
-            score = 0; time = 0; // リセット時も0に
+            score = 0; time = 0;
             boss = { x: 225, y: 150, hp: 200, maxHp: 200, hitFlash: 0, moveCounter: 0 };
             gameState = 'playing';
             scoreEl.innerText = "00000000"; timeEl.innerText = "0.00"; phaseEl.innerText = "1";
@@ -61,7 +61,11 @@
         window.addEventListener("keydown", (e) => {
             keys[e.key === " " ? " " : e.key.toLowerCase()] = true;
             if (e.key === "Enter") {
-                if (gameState === 'title' || gameState === 'result' || gameState === 'clear') resetGame();
+                if (gameState === 'title') {
+                    resetGame();
+                } else if (gameState === 'result' || gameState === 'clear') {
+                    gameState = 'title';
+                }
             }
         });
         window.addEventListener("keyup", (e) => keys[e.key === " " ? " " : e.key.toLowerCase()] = false);
@@ -79,13 +83,14 @@
                         gameState = 'result';
                     }
                 } else {
-                    // タイマーを加算 (60fpsなので 1/60 秒ずつ増やす)
                     time += 1/60;
                     timeEl.innerText = time.toFixed(2);
 
                     if (breakTimer > 0) { 
                         breakTimer--; 
-                        boss.x += (225 - boss.x) * 0.05; boss.y += (150 - boss.y) * 0.05;
+                        // プレイヤーとボスを初期位置に戻す補完
+                        player.x += (225 - player.x) * 0.1; player.y += (500 - player.y) * 0.1;
+                        boss.x += (225 - boss.x) * 0.1; boss.y += (150 - boss.y) * 0.1;
                         if (breakTimer === 0) { bullets = []; phase = 2; boss.hp = 300; boss.maxHp = 300; phaseEl.innerText = phase; }
                     } else {
                         let speedFactor = 1.2 + Math.sin(frame * 0.02) * 0.8;
@@ -175,7 +180,7 @@
                     ctx.fillText("Press Enter to Start", 225, 420);
                 } else {
                     ctx.fillText("SCORE: " + (gameState === 'result' ? lastScore : score), 225, 320);
-                    ctx.fillText("TIME: " + time.toFixed(2) + "s", 225, 350); // 結果画面にTIME表示
+                    ctx.fillText("TIME: " + time.toFixed(2) + "s", 225, 350);
                     ctx.fillText("Press Enter to Title", 225, 400);
                 }
             }
