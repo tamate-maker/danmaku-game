@@ -6,7 +6,7 @@
     <style>
         body { margin: 0; background: #222; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: 'Zen Old Mincho', serif; color: #fff; }
         #container { display: flex; border: 4px solid #555; background: #000; }
-        canvas { display: block; background: #000; border-right: 4px solid #333; }
+        canvas { display: block; background: #000; border-right: 4px solid #333; cursor: pointer; }
         #ui { width: 220px; padding: 30px; background: #1a1a2e; }
         .label { color: #888; font-size: 14px; margin-top: 20px; }
         .value { font-size: 32px; font-weight: 900; }
@@ -33,10 +33,23 @@
         const timeEl = document.getElementById("time");
         const phaseEl = document.getElementById("phase");
 
+        // ウィンドウ表示管理用
+        let updateWindow = { visible: true, x: 75, y: 150, w: 300, h: 200 };
+
+        canvas.addEventListener("click", (e) => {
+            let rect = canvas.getBoundingClientRect();
+            let mx = e.clientX - rect.left;
+            let my = e.clientY - rect.top;
+            // 右上の×ボタン(365, 160付近)をクリックで閉じる
+            if (updateWindow.visible && mx > 355 && mx < 375 && my > 155 && my < 175) {
+                updateWindow.visible = false;
+            }
+        });
+
         const bossImg = new Image();
         bossImg.src = 'ダウンロード.png'; 
 
-        let player = { x: 225, y: 500, speed: 5, dead: false, deathTimer: 0 };
+        let player = { x: 225, y: 500, speed: 2, dead: false, deathTimer: 0 };
         let bullets = [], shots = [], particles = [], keys = {}, frame = 0, gameState = 'title', phase = 1, breakTimer = 0;
         let score = 0, lastScore = 0, time = 0; 
         let boss = { x: 225, y: 150, hp: 200, maxHp: 200, hitFlash: 0, moveCounter: 0 };
@@ -50,7 +63,7 @@
         }
 
         function resetGame() {
-            player = { x: 225, y: 500, speed: 5, dead: false, deathTimer: 0 };
+            player = { x: 225, y: 500, speed: 2, dead: false, deathTimer: 0 };
             bullets = []; shots = []; particles = []; frame = 0; phase = 1; breakTimer = 0; 
             score = 0; time = 0;
             boss = { x: 225, y: 150, hp: 200, maxHp: 200, hitFlash: 0, moveCounter: 0 };
@@ -60,7 +73,8 @@
 
         window.addEventListener("keydown", (e) => {
             keys[e.key === " " ? " " : e.key.toLowerCase()] = true;
-            if (e.key === "Enter") {
+            // ウィンドウが表示されていない時のみEnterで開始
+            if (e.key === "Enter" && !updateWindow.visible) {
                 if (gameState === 'title') {
                     resetGame();
                 } else if (gameState === 'result' || gameState === 'clear') {
@@ -88,7 +102,6 @@
 
                     if (breakTimer > 0) { 
                         breakTimer--; 
-                        // プレイヤーとボスを初期位置に戻す補完
                         player.x += (225 - player.x) * 0.1; player.y += (500 - player.y) * 0.1;
                         boss.x += (225 - boss.x) * 0.1; boss.y += (150 - boss.y) * 0.1;
                         if (breakTimer === 0) { bullets = []; phase = 2; boss.hp = 300; boss.maxHp = 300; phaseEl.innerText = phase; }
@@ -102,6 +115,7 @@
                         if (keys['s'] && player.y < 600) player.y += player.speed;
                         if (keys['a'] && player.x > 0) player.x -= player.speed;
                         if (keys['d'] && player.x < 450) player.x += player.speed;
+                        
                         if (keys[' '] && frame % 4 === 0) shots.push({ x: player.x, y: player.y - 10 });
                         
                         shots.forEach((s, i) => { 
@@ -163,6 +177,11 @@
                 }
             }
 
+            ctx.fillStyle = "#fff";
+            ctx.font = "16px sans-serif";
+            ctx.textAlign = "left";
+            ctx.fillText("ver 1.0", 10, 590);
+
             if (gameState !== 'playing') {
                 ctx.fillStyle = "rgba(0,0,0,0.7)"; ctx.fillRect(0, 0, 450, 600);
                 ctx.fillStyle = "#fff"; ctx.textAlign = "center";
@@ -171,14 +190,26 @@
                 let title = gameState === 'result' ? "敗 北" : (gameState === 'clear' ? "祝！全ステージクリア" : "弾 幕 演 舞");
                 ctx.fillText(title, 225, 250);
                 
+                // アップデートウィンドウ描画
+                if (updateWindow.visible) {
+                    ctx.fillStyle = "#333"; ctx.fillRect(75, 150, 300, 200);
+                    ctx.strokeStyle = "#fff"; ctx.strokeRect(75, 150, 300, 200);
+                    ctx.fillStyle = "#fff"; ctx.font = "16px sans-serif";
+                    ctx.fillText("UPDATE INFO", 225, 185);
+                    ctx.font = "14px sans-serif";
+                    ctx.fillText("移動速度の最適化を実施しました。", 225, 230);
+                    ctx.fillStyle = "red"; ctx.fillText("×", 365, 170);
+                }
+
                 ctx.font = "20px sans-serif";
-                if (gameState === 'title') {
+                if (gameState === 'title' && !updateWindow.visible) {
                     ctx.fillStyle = "#aaa";
                     ctx.fillText("[Move] W・A・S・D", 225, 320);
                     ctx.fillText("[Shot] SPACE", 225, 350);
                     ctx.fillStyle = "#fff";
                     ctx.fillText("Press Enter to Start", 225, 420);
-                } else {
+                } else if (gameState !== 'title') {
+                    ctx.fillStyle = "#fff";
                     ctx.fillText("SCORE: " + (gameState === 'result' ? lastScore : score), 225, 320);
                     ctx.fillText("TIME: " + time.toFixed(2) + "s", 225, 350);
                     ctx.fillText("Press Enter to Title", 225, 400);
